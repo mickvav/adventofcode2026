@@ -1,0 +1,8 @@
+name = "day11_fpm"
+version = "0.1.0"
+license = "license"
+author = "Mihail Vasilev"
+maintainer = "922814+mickvav@users.noreply.github.com"
+copyright = "Copyright 2026, Mihail Vasilev"
+[dependencies]
+fhash = { git = "https://github.com/LKedward/fhash.git" }
