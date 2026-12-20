@@ -38,13 +38,41 @@ impl Distancemap {
         // 2   78
         // 3    9
         //
-        return (bigger + (lower)*self.size ) -(lower + 1) * lower / 2 ;
+        return (bigger + (lower) * self.size) - (lower + 1) * lower / 2;
     }
 
     fn new(size: usize) -> Self {
         Self {
             size: size,
-            distances: vec![0; size*(size+1)/2],
+            distances: vec![0; size * (size + 1) / 2],
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Distancehash {
+    distances: HashMap<(usize, usize, usize, usize), u64>,
+}
+impl Distancehash {
+    // 0 == infinity or error
+    fn distance(&self, a: (usize, usize), b: (usize, usize)) -> u64 {
+        self.distances
+            .get(&(a.0, a.1, b.0, b.1))
+            .copied()
+            .unwrap_or(0)
+    }
+    fn set_distance(&mut self, a: (usize, usize), b: (usize, usize), v: u64) {
+        self.distances.insert((a.0, a.1, b.0, b.1), v);
+        self.distances.insert((b.0, b.1, a.0, a.1), v);
+    }
+    fn new() -> Self {
+        Self {
+            distances: HashMap::new(),
+        }
+    }
+    fn append(&mut self, other: &Distancehash) {
+        for ((r1, c1, r2, c2), dist) in &other.distances {
+            self.distances.insert((*r1, *c1, *r2, *c2), *dist);
         }
     }
 }
@@ -52,6 +80,16 @@ impl Distancemap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_dhash() {
+        let mut dmap = Distancehash::new();
+
+        dmap.set_distance((0, 0), (1, 1), 2);
+        assert_eq!(dmap.distance((0, 0), (1, 1)), 2);
+        assert_eq!(dmap.distance((1, 1), (0, 0)), 2);
+        assert_eq!(dmap.distance((10, 0), (0, 0)), 0);
+    }
 
     #[test]
     fn test_dmap() {
@@ -92,7 +130,7 @@ mod tests {
         assert_eq!(r.raw_wall(1, 0), false);
         assert_eq!(r.dmap_size(0), 4);
         assert_eq!(r.dmap_size(2), 4 * 9);
-        assert_eq!(r.raw_walk(0,0), vec![0,3,3,3]);
+        assert_eq!(r.raw_walk(0, 0), vec![0, 3, 3, 3]);
     }
 }
 
@@ -103,8 +141,6 @@ struct Room {
     recmap: Vec<char>,
     dmaps: Vec<Distancemap>,
 }
-
-
 
 impl Room {
     fn idx(&self, row: usize, column: usize) -> usize {
@@ -137,6 +173,7 @@ impl Room {
         let edgesize = self.size.pow(rec_level.try_into().unwrap());
         let edgenumber = idx / edgesize;
         let edgepos = idx % edgesize;
+        let lastcolumn = edgesize * self.size - 1;
         //    >>>
         //v    3    v
         //v  0   2  v
@@ -146,26 +183,53 @@ impl Room {
             return (self.size / 2 + self.size * edgepos, 0);
         };
         if edgenumber == 1 {
-            return (self.size - 1, self.size / 2 + self.size * edgepos);
+            return (lastcolumn, self.size / 2 + self.size * edgepos);
         };
         if edgenumber == 2 {
-            return (self.size / 2 + self.size * edgepos, self.size - 1);
+            return (self.size / 2 + self.size * edgepos, lastcolumn);
         };
         if edgenumber == 3 {
             return (0, self.size / 2 + self.size * edgepos);
         };
         return (0, 0);
     }
+    fn is_dmap_idx(&self, rec_level: usize, row: usize, column: usize) -> bool {
+        let edgefullsize = self.size.pow((rec_level + 1).try_into().unwrap());
+        /*        println!(
+            "is_dmap_idx: {:?}, {:?}, {:?}, {:?}. {:?}",
+            rec_level,
+            edgefullsize,
+            row % self.size,
+            column,
+            self.size / 2
+        );*/
+        if row > 0 && row < edgefullsize && column > 0 && column < edgefullsize - 1 {
+            return false;
+        }
+        if row % self.size == self.size / 2 {
+            //println!("return true!");
+            return true;
+        };
+        if column % self.size == self.size / 2 {
+            //println!("return true!");
+            return true;
+        };
+        return false;
+    }
 
     fn raw_wall(&self, row: usize, column: usize) -> bool {
         return self.rawmap[self.idx(row, column)] == '#';
+    }
+
+    fn rec_elem(&self, row: usize, column: usize) -> String {
+        return self.recmap[self.idx(row, column)].to_string();
     }
 
     fn raw_walk(&self, rec_level: usize, idx: usize) -> Vec<u64> {
         if rec_level > 0 {
             return vec![];
         };
-        let mut v: Vec::<u64> = vec![0; self.size * self.size];
+        let mut v: Vec<u64> = vec![0; self.size * self.size];
         let (r, c) = self.dmap_idx_to_coords(rec_level, idx);
         v[self.idx(r, c)] = 1;
         let mut wave = Vec::<usize>::with_capacity(1);
@@ -198,7 +262,6 @@ impl Room {
         return res;
     }
 
-
     fn new(lines: &Vec<String>, pos: &mut usize) -> Self {
         let mut name = "_";
         // Room "x":
@@ -216,16 +279,15 @@ impl Room {
         let size = lines[*pos].len();
         let mut recmap = Vec::<char>::with_capacity(size * size);
         for i in 0..size {
+            //println!("R[{:?},{:?}]: {:?}", name, i, lines[*pos + i]);
             for j in 0..size {
-               // println!("pos {:?} {:?} {:?}", *pos, i, lines[*pos + i]);
-
                 recmap.push(lines[*pos + i].chars().nth(j).expect("Ups"))
             }
         }
         *pos = *pos + size + 1;
         let mut rawmap = Vec::<char>::with_capacity(size * size);
         for i in 0..size {
-            println!("r[{:?},{:?}]: {:?}",name, i, lines[*pos + i]);
+            //println!("r[{:?},{:?}]: {:?}", name, i, lines[*pos + i]);
             for j in 0..size {
                 rawmap.push(lines[*pos + i].chars().nth(j).expect("Ups"))
             }
@@ -243,53 +305,196 @@ impl Room {
         }
     }
 
-    fn compute_dmaps(&mut self ) {
+    fn compute_dmaps(&mut self) {
         let mut dm = Distancemap::new(self.dmap_size(0));
         for i in 0..self.dmap_size(0) {
-            let v = self.raw_walk(0,i);
+            let v = self.raw_walk(0, i);
             for j in 0..v.len() {
-                dm.set_distance(i,j,v[j]);
+                dm.set_distance(i, j, v[j]);
             }
         }
         self.dmaps.push(dm);
-
-
     }
 }
 
-
 struct Rooms {
-    r: HashMap<String,Room>,
+    r: HashMap<String, Room>,
+    recwalk_mem: HashMap<(String, usize, usize), Distancehash>,
+    dmap_base: usize,
     base: usize,
 }
 
 impl Rooms {
     fn new(filename: &str) -> Self {
-        let lines: Vec<String> = fs::read_to_string(filename).expect("File read error").lines().map(str::to_string).collect();
-        
-        let mut res = Rooms { r:  HashMap::new(), base: 0 };
-        let mut pos : usize = 0;
+        let lines: Vec<String> = fs::read_to_string(filename)
+            .expect("File read error")
+            .lines()
+            .map(str::to_string)
+            .collect();
+
+        let mut res = Rooms {
+            r: HashMap::new(),
+            recwalk_mem: HashMap::new(),
+            base: 0,
+            dmap_base: 0,
+        };
+        let mut pos: usize = 0;
 
         while pos < lines.len() {
             let r = Room::new(&lines, &mut pos);
             let n = r.name.clone();
-            res.base = r::dmap_size(0);
+            res.dmap_base = r.dmap_size(0);
+            res.base = r.size;
             res.r.insert(n, r);
+        }
+        return res;
+    }
+
+    fn dmap_size(&self, rec_level: usize) -> usize {
+        return 4 * (self.base.pow(rec_level.try_into().unwrap()));
+    }
+
+    fn rec_wall(&self, ltr: &String, rec_level: usize, row: usize, column: usize) -> bool {
+        //      println!("rw: {:?}({:?})[{:?},{:?}]", ltr, rec_level, row, column);
+        if let Some(room) = self.r.get(ltr) {
+            if rec_level == 0 {
+                let res = room.raw_wall(row, column);
+                //                println!("res: {:?}", res);
+                return res;
+            };
+            let mbase = self.base.pow(rec_level.try_into().unwrap());
+            let rec_row = row / mbase;
+            let rem_row = row % mbase;
+            let rec_column = column / mbase;
+            let rem_column = column % mbase;
+            // println!("-- b: {:?}, rec_row: {:?}, rec_column: {:?}", mbase, rec_row, rec_column);
+            let newltr = room.rec_elem(rec_row, rec_column);
+            return self.rec_wall(&newltr, rec_level - 1, rem_row, rem_column);
+        };
+        return true;
+    }
+
+    fn rec_nbr_idx(&self, base: usize, row: usize, column: usize) -> Vec<(usize, usize)> {
+        let mut res = Vec::<(usize, usize)>::with_capacity(4);
+        if row > 0 {
+            res.push((row - 1, column));
+        };
+        if column > 0 {
+            res.push((row, column - 1));
+        };
+        if row < base - 1 {
+            res.push((row + 1, column));
+        };
+        if column < base - 1 {
+            res.push((row, column + 1));
+        };
+        //        println!("nbr[{:?}]: ({:?},{:?}) : {:?}", base, row, column, res);
+        return res;
+    }
+
+    fn draw_waves(
+        &self,
+        room: &Room,
+        rec_level: usize,
+        base: usize,
+        w1: &Vec<(usize, usize)>,
+        w2: &Vec<(usize, usize)>,
+        w3: &Vec<(usize, usize)>,
+    ) {
+        let mut screen = vec![vec!['.'; base]; base];
+        for row in 0..base {
+            for column in 0..base {
+                if self.rec_wall(&room.name, rec_level, row, column) {
+                    screen[row][column] = '#';
+                };
+            }
+        }
+        for (ri, ci) in w1 {
+            screen[*ri][*ci] = '1';
+        }
+        for (ri, ci) in w2 {
+            screen[*ri][*ci] = '2';
+        }
+        for (ri, ci) in w3 {
+            screen[*ri][*ci] = '3';
+        }
+        for rowlist in screen {
+            let line: String = rowlist.iter().collect();
+            println!("{}", line);
+        }
+    }
+
+    fn rec_walk(&mut self, ltr: &String, rec_level: usize, idx: usize) -> Distancehash {
+        let key = (ltr.clone(), rec_level, idx);
+        if let Some(res0) = self.recwalk_mem.get(&key) {
+            return res0.clone();
+        };
+        let res = self.rec_walk_true(ltr, rec_level, idx);
+        self.recwalk_mem.insert(key, res.clone());
+        res
+    }
+
+    fn rec_walk_true(&self, ltr: &String, rec_level: usize, idx: usize) -> Distancehash {
+        let mut res = Distancehash::new();
+        if let Some(room) = self.r.get(ltr) {
+            let mut v: HashMap<(usize, usize), u64> = HashMap::new();
+            let (r, c) = room.dmap_idx_to_coords(rec_level, idx);
+            v.insert((r, c), 1);
+            let mut previouswave: Vec<(usize, usize)> = Vec::with_capacity(1);
+            let mut wave: Vec<(usize, usize)> = Vec::with_capacity(1);
+            let mut nextwave: Vec<(usize, usize)> = Vec::with_capacity(1);
+            wave.push((r, c));
+            let mut cp = 1;
+            let base = room.size.pow((1 + rec_level).try_into().unwrap());
+
+            while wave.len() > 0 {
+                cp = cp + 1;
+                //println!("== {:?} : {:?}", cp, wave);
+                for (ri, ci) in &wave {
+                    for (rn, cn) in self.rec_nbr_idx(base, *ri, *ci) {
+                        if !self.rec_wall(ltr, rec_level, rn, cn) && !v.contains_key(&(rn, cn)) {
+                            nextwave.push((rn, cn));
+                            v.insert((rn, cn), cp);
+                        };
+                    }
+                }
+                //                self.draw_waves(room, rec_level, base, &nextwave, &wave, &previouswave);
+                if cp > 2 {
+                    // cleanup
+                    for (ri, ci) in &previouswave {
+                        if !room.is_dmap_idx(rec_level, *ri, *ci) {
+                            //println!("rm: ({:?},{:?})", *ri, *ci);
+                            v.remove(&(*ri, *ci));
+                        }
+                    }
+                };
+                std::mem::swap(&mut wave, &mut nextwave);
+                std::mem::swap(&mut nextwave, &mut previouswave);
+                nextwave.clear();
+            }
+            println!("v: {:?}", v);
+            for ((ri, ci), dist) in v {
+                if room.is_dmap_idx(rec_level, ri, ci) {
+                    if ri == r && ci == c {
+                        continue;
+                    }
+
+                    res.set_distance((r, c), (ri, ci), dist)
+                }
+            }
         };
         return res;
     }
-    
-    fn rec_walk(&self, ltr: String, rec_level: usize, idx: usize) -> Vec<u64> {
-        let base
-    }
-
 }
 
 fn main() {
     let mut r = Rooms::new("input.txt");
     for v in r.r.values_mut() {
-       v.compute_dmaps();
-       println!("{:?} : {:?}", v.name, v.dmaps[0]);
-    };
-
+        v.compute_dmaps();
+        println!("{:?} : {:?}", v.name, v.dmaps[0]);
+    }
+    let g = r.rec_walk_true(&("T".to_string()), 1, 9);
+    println!("g: {:?}", g);
+    let g1 = r.rec_walk(&("T".to_string()), 1, 9);
+    println!("g_1: {:?}", g1);
 }
