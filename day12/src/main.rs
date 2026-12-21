@@ -469,6 +469,53 @@ impl Rooms {
         res
     }
 
+    fn all_routes(&mut self, ltr: &String, rec_level: usize) -> Distancehash {
+        let key = (ltr.clone(), rec_level, edge);
+        if let Some(res0) = self.allroutes_mem.get(&key) {
+            return res0.clone();
+        };
+        let res = self.all_routes_true(ltr, rec_level, edge);
+        self.hasroutes_mem.insert(key, res.clone());
+        res
+    }
+
+    fn all_routes_true(&mut self, ltr: &String, rec_level: usize) -> Distancehash {
+        
+        if rec_level >= 2 {
+            let mut res = false;
+            let mut ltrs = Vec::<(String,usize, usize, usize)>::new();
+            for edge in 0..4 {
+            if let Some(room) = self.r.get(ltr) {
+                for (r,c) in self.edge_idxs(edge) {
+                    let newltr = room.rec_elem(r,c);
+                    ltrs.push((newltr, edge, r,c);
+                }
+            }
+            }
+            for newltr in ltrs {
+                    let r1 = self.all_routes(&newltr, rec_level - 1, edge);
+                    // Dijkstra here...
+                    res = res || r1;
+                    if res {
+                        return res
+                    };
+            };
+            return res;
+        };
+        if let Some(room) = self.r.get(ltr) {
+            let idxs = room.dmap_edge_idxs(rec_level, edge);
+            for idx in idxs.0..idxs.1 {
+                let dh = self.rec_walk(ltr, rec_level, idx);
+                if !dh.distances.is_empty() {
+                    return true
+                }
+            }
+        };
+        return false;
+    }
+
+
+
     fn has_routes(&mut self, ltr: &String, rec_level: usize, edge: usize) -> bool {
         let key = (ltr.clone(), rec_level, edge);
         if let Some(res0) = self.hasroutes_mem.get(&key) {
