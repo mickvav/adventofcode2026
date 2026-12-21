@@ -61,6 +61,13 @@ impl Distancehash {
             .copied()
             .unwrap_or(0)
     }
+
+    fn basis_distance(&self, corner: (usize, usize), a: (usize, usize), b: (usize, usize)) -> u64 {
+        return self.distance(
+            (a.0 - corner.0, a.1 - corner.1),
+            (b.0 - corner.0, b.1 - corner.1),
+        );
+    }
     fn set_distance(&mut self, a: (usize, usize), b: (usize, usize), v: u64) {
         self.distances.insert((a.0, a.1, b.0, b.1), v);
         self.distances.insert((b.0, b.1, a.0, a.1), v);
@@ -166,6 +173,11 @@ impl Room {
 
     fn dmap_size(&self, rec_level: usize) -> usize {
         return 4 * (self.size.pow(rec_level.try_into().unwrap()));
+    }
+
+    fn dmap_edge_idxs(&self, rec_level: usize, edge: usize) -> (usize, usize) {
+        let edgesize = self.size.pow(rec_level.try_into().unwrap());
+        return (edge*edgesize, (edge+1)*edgesize);
     }
 
     fn dmap_idx_to_coords(&self, rec_level: usize, idx: usize) -> (usize, usize) {
@@ -320,6 +332,7 @@ impl Room {
 struct Rooms {
     r: HashMap<String, Room>,
     recwalk_mem: HashMap<(String, usize, usize), Distancehash>,
+    hasroutes_mem: HashMap<(String, usize, usize), bool>,
     dmap_base: usize,
     base: usize,
 }
@@ -335,6 +348,7 @@ impl Rooms {
         let mut res = Rooms {
             r: HashMap::new(),
             recwalk_mem: HashMap::new(),
+            hasroutes_mem: HashMap::new(),
             base: 0,
             dmap_base: 0,
         };
@@ -424,11 +438,84 @@ impl Rooms {
         }
     }
 
+
+    fn edge_idxs(&self, edgenumber: usize) -> Vec<(usize, usize)> {
+        //    >>>
+        //v    3    v
+        //v  0   2  v
+        //v    1    v
+        //    >>>
+        let mut res = Vec::<(usize,usize)>::with_capacity(self.base);
+        if edgenumber == 0 {
+            for i in 0..self.base {
+                res.push((i,0))
+            }
+        };
+        if edgenumber == 1 {
+            for i in 0..self.base {
+                res.push((self.base-1,i))
+            }
+        };
+        if edgenumber == 2 {
+            for i in 0..self.base {
+                res.push((i, self.base-1))
+            }
+        };
+        if edgenumber == 3 {
+            for i in 0..self.base {
+                res.push((0,i))
+            }
+        };
+        res
+    }
+
+    fn has_routes(&mut self, ltr: &String, rec_level: usize, edge: usize) -> bool {
+        let key = (ltr.clone(), rec_level, edge);
+        if let Some(res0) = self.hasroutes_mem.get(&key) {
+            return res0.clone();
+        };
+        let res = self.has_routes_true(ltr, rec_level, edge);
+        self.hasroutes_mem.insert(key, res.clone());
+        res
+    }
+
+    fn has_routes_true(&mut self, ltr: &String, rec_level: usize, edge: usize) -> bool {
+        
+        if rec_level >= 2 {
+            let mut res = false;
+            let mut ltrs = Vec::<String>::new();
+            if let Some(room) = self.r.get(ltr) {
+                for (r,c) in self.edge_idxs(edge) {
+                    let newltr = room.rec_elem(r,c);
+                    ltrs.push(newltr);
+                }
+            }
+            for newltr in ltrs {
+                    let r1 = self.has_routes(&newltr, rec_level - 1, edge);
+                    res = res || r1;
+                    if res {
+                        return res
+                    };
+            };
+            return res;
+        };
+        if let Some(room) = self.r.get(ltr) {
+            let idxs = room.dmap_edge_idxs(rec_level, edge);
+            for idx in idxs.0..idxs.1 {
+                let dh = self.rec_walk(ltr, rec_level, idx);
+                if !dh.distances.is_empty() {
+                    return true
+                }
+            }
+        };
+        return false;
+    }
     fn rec_walk(&mut self, ltr: &String, rec_level: usize, idx: usize) -> Distancehash {
         let key = (ltr.clone(), rec_level, idx);
         if let Some(res0) = self.recwalk_mem.get(&key) {
             return res0.clone();
         };
+
         let res = self.rec_walk_true(ltr, rec_level, idx);
         self.recwalk_mem.insert(key, res.clone());
         res
@@ -497,4 +584,7 @@ fn main() {
     println!("g: {:?}", g);
     let g1 = r.rec_walk(&("T".to_string()), 1, 9);
     println!("g_1: {:?}", g1);
+    let h1 = r.has_routes(&("T".to_string()), 8, 0);
+    println!("h_1: {:?}", h1);
+
 }
