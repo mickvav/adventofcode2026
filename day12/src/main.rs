@@ -130,6 +130,40 @@ impl Distancehash {
             self.glue(p2r);
         }
     }
+
+    fn nbr(&self) -> HashMap<Point, Vec<Point>> {
+        let mut res = HashMap<Point, Vec<Point>>::new();
+        for ((p1, p2), _) in self.distances {
+            if let Some(rp1) = res.get_mut(p1) {
+                rp1.push(p2);
+                
+        };
+        return res;
+    }
+    fn dijkstra(&self, start : Point, nbr : HashMap<Point, Vec<Point>> )-> Distancehash {
+        let mut res = Distancehash::new();
+        let mut wave = HashMap<Point, bool>::new();
+        wave.insert(start, true);
+        let mut nextwave = HashMap<Point, bool>::new();
+        while wave.len() > 0 {
+
+        };
+
+
+        
+         
+    };
+    fn dijkstra_full(&self, size: usize) -> Distancehash {
+        let mut res = Distancehash::new();
+        let corner = Point{row: 0, col: 0};
+        let nbr = self.nbr;
+        for (p, _) in self.points {
+            if p.row == size-1 || p.col == size-1 || p.col == 0 || p.row == 0 {
+                res.append(self.dijkstra(p), corner, nbr);
+            };
+        };
+        return res;
+    }
 }
 
 #[cfg(test)]
@@ -420,6 +454,11 @@ impl Rooms {
     fn child_edge_size(&self, rec_level: usize) -> usize {
         return (self.base.pow((rec_level-1).try_into().unwrap()));
     };
+    fn edge_size(&self, rec_level: usize) -> usize {
+        return (self.base.pow((rec_level).try_into().unwrap()));
+    };
+
+
 
     fn rec_wall(&self, ltr: &String, rec_level: usize, row: usize, column: usize) -> bool {
         //      println!("rw: {:?}({:?})[{:?},{:?}]", ltr, rec_level, row, column);
@@ -550,9 +589,9 @@ impl Rooms {
             for newltr in ltrs {
                 let corner = Point::new(newltr.1 * cs, newltr.2 * cs);
                 let r1 = self.all_routes(&newltr, rec_level - 1);
-                dh.append(r1, corner)
+                dh.append(r1, corner);
             };
-            return dh.dijkstra_full(...);
+            return dh.dijkstra_full(self.edge_size(rec_level));
         };
 /*        if let Some(room) = self.r.get(ltr) {
             let idxs = room.dmap_edge_idxs(rec_level, edge);
