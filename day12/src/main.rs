@@ -49,7 +49,7 @@ impl Distancemap {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Copy, Clone, Eq, Hash, PartialEq)]
 struct Point {
     row: usize,
     col: usize,
@@ -57,26 +57,38 @@ struct Point {
 
 impl Point {
     fn new(row: usize, col: usize) -> Self {
-        Self {
-            row: row,
-            col: col,
-        }
+        Self { row: row, col: col }
     }
 
     fn neighbours(&self) -> Vec<Point> {
         let mut res = Vec::<Point>::with_capacity(4);
-         if self.row > 0 {
-            res.push(Point{row: self.row - 1, col: self.col});
+        if self.row > 0 {
+            res.push(Point {
+                row: self.row - 1,
+                col: self.col,
+            });
         };
         if self.col > 0 {
-            res.push(Point{row: self.row, col:self.col - 1});
+            res.push(Point {
+                row: self.row,
+                col: self.col - 1,
+            });
         };
-            res.push(Point{row: self.row + 1, col:self.col});
-            res.push(Point{row: self.row, col: self.col + 1});
+        res.push(Point {
+            row: self.row + 1,
+            col: self.col,
+        });
+        res.push(Point {
+            row: self.row,
+            col: self.col + 1,
+        });
         return res;
     }
     fn add(&self, other: Point) -> Point {
-        return Point{row: self.row + other.row, col: self.col + other.col};
+        return Point {
+            row: self.row + other.row,
+            col: self.col + other.col,
+        };
     }
 }
 #[derive(Debug, Clone)]
@@ -99,11 +111,11 @@ impl Distancehash {
             (b.0 - corner.0, b.1 - corner.1),
         );
     }
-    fn set_distance(&mut self, a: (usize, usize), b: (usize, usize), v: u64) {
-        self.points.insert(Point{row: a.0, col: a.1}, true);
-        self.points.insert(Point{row: b.0, col: b.1}, true);
-        self.distances.insert((Point{row: a.0, col:a.1}, Point{row:b.0, col:b.1}), v);
-        self.distances.insert((Point{row: b.0, col:b.1}, Point{row:a.0, col:a.1}), v);
+    fn set_distance(&mut self, a: Point, b: Point, v: u64) {
+        self.points.insert(a, true);
+        self.points.insert(b, true);
+        self.distances.insert((a, b), v);
+        self.distances.insert((b, a), v);
     }
     fn new() -> Self {
         Self {
@@ -112,12 +124,12 @@ impl Distancehash {
         }
     }
     fn glue(&mut self, p: Point) {
-            for pn in p.neighbours() {
-                if let Some(_) = self.points.get(&pn) {
-                    self.distances.insert((pn, p),1);
-                    self.distances.insert((p, pn),1);
-                }
+        for pn in p.neighbours() {
+            if let Some(_) = self.points.get(&pn) {
+                self.distances.insert((pn, p), 1);
+                self.distances.insert((p, pn), 1);
             }
+        }
     }
     fn append(&mut self, other: &Distancehash, corner: Point) {
         for ((p1, p2), dist) in &other.distances {
@@ -132,36 +144,39 @@ impl Distancehash {
     }
 
     fn nbr(&self) -> HashMap<Point, Vec<Point>> {
-        let mut res = HashMap<Point, Vec<Point>>::new();
-        for ((p1, p2), _) in self.distances {
-            if let Some(rp1) = res.get_mut(p1) {
-                rp1.push(p2);
-                
-        };
+        let mut res: HashMap<Point, Vec<Point>> = HashMap::new();
+        for ((p1, p2), _) in &self.distances {
+            if let Some(rp1) = res.get_mut(&p1) {
+                rp1.push(*p2);
+            }
+        }
         return res;
     }
-    fn dijkstra(&self, start : Point, nbr : HashMap<Point, Vec<Point>> )-> Distancehash {
+    fn dijkstra(
+        &self,
+        start: Point,
+        nbr: &HashMap<Point, Vec<Point>>,
+        size: usize,
+    ) -> Distancehash {
         let mut res = Distancehash::new();
-        let mut wave = HashMap<Point, bool>::new();
-        wave.insert(start, true);
-        let mut nextwave = HashMap<Point, bool>::new();
-        while wave.len() > 0 {
+        let mut wave = HashMap::<Point, usize>::new();
+        let mut previouswave = HashMap::<Point, usize>::new();
+        let mut nextwave = HashMap::<Point, usize>::new();
 
-        };
-
-
-        
-         
-    };
+        wave.insert(start, 0);
+        let mut nextwave = HashMap::<Point, usize>::new();
+        while wave.len() > 0 {}
+        return res;
+    }
     fn dijkstra_full(&self, size: usize) -> Distancehash {
         let mut res = Distancehash::new();
-        let corner = Point{row: 0, col: 0};
-        let nbr = self.nbr;
-        for (p, _) in self.points {
-            if p.row == size-1 || p.col == size-1 || p.col == 0 || p.row == 0 {
-                res.append(self.dijkstra(p), corner, nbr);
+        let corner = Point { row: 0, col: 0 };
+        let nbr = self.nbr();
+        for (p, _) in &self.points {
+            if p.row == size - 1 || p.col == size - 1 || p.col == 0 || p.row == 0 {
+                res.append(&self.dijkstra(*p, &nbr, size), corner);
             };
-        };
+        }
         return res;
     }
 }
@@ -174,7 +189,7 @@ mod tests {
     fn test_dhash() {
         let mut dmap = Distancehash::new();
 
-        dmap.set_distance((0, 0), (1, 1), 2);
+        dmap.set_distance(Point { row: 0, col: 0 }, Point { row: 1, col: 1 }, 2);
         assert_eq!(dmap.distance((0, 0), (1, 1)), 2);
         assert_eq!(dmap.distance((1, 1), (0, 0)), 2);
         assert_eq!(dmap.distance((10, 0), (0, 0)), 0);
@@ -259,7 +274,7 @@ impl Room {
 
     fn dmap_edge_idxs(&self, rec_level: usize, edge: usize) -> (usize, usize) {
         let edgesize = self.size.pow(rec_level.try_into().unwrap());
-        return (edge*edgesize, (edge+1)*edgesize);
+        return (edge * edgesize, (edge + 1) * edgesize);
     }
 
     fn dmap_idx_to_coords(&self, rec_level: usize, idx: usize) -> (usize, usize) {
@@ -452,13 +467,11 @@ impl Rooms {
         return 4 * (self.base.pow(rec_level.try_into().unwrap()));
     }
     fn child_edge_size(&self, rec_level: usize) -> usize {
-        return (self.base.pow((rec_level-1).try_into().unwrap()));
-    };
+        return self.base.pow((rec_level - 1).try_into().unwrap());
+    }
     fn edge_size(&self, rec_level: usize) -> usize {
-        return (self.base.pow((rec_level).try_into().unwrap()));
-    };
-
-
+        return self.base.pow((rec_level).try_into().unwrap());
+    }
 
     fn rec_wall(&self, ltr: &String, rec_level: usize, row: usize, column: usize) -> bool {
         //      println!("rw: {:?}({:?})[{:?},{:?}]", ltr, rec_level, row, column);
@@ -530,32 +543,31 @@ impl Rooms {
         }
     }
 
-
     fn edge_idxs(&self, edgenumber: usize) -> Vec<(usize, usize)> {
         //    >>>
         //v    3    v
         //v  0   2  v
         //v    1    v
         //    >>>
-        let mut res = Vec::<(usize,usize)>::with_capacity(self.base);
+        let mut res = Vec::<(usize, usize)>::with_capacity(self.base);
         if edgenumber == 0 {
             for i in 0..self.base {
-                res.push((i,0))
+                res.push((i, 0))
             }
         };
         if edgenumber == 1 {
             for i in 0..self.base {
-                res.push((self.base-1,i))
+                res.push((self.base - 1, i))
             }
         };
         if edgenumber == 2 {
             for i in 0..self.base {
-                res.push((i, self.base-1))
+                res.push((i, self.base - 1))
             }
         };
         if edgenumber == 3 {
             for i in 0..self.base {
-                res.push((0,i))
+                res.push((0, i))
             }
         };
         res
@@ -572,15 +584,14 @@ impl Rooms {
     }
 
     fn all_routes_true(&mut self, ltr: &String, rec_level: usize) -> Distancehash {
-        
+        let mut res = Distancehash::new();
         if rec_level >= 2 {
-            let mut res = Distancehash::new();
-            let mut ltrs = Vec::<(String,usize, usize)>::new();
+            let mut ltrs = Vec::<(String, usize, usize)>::new();
             if let Some(room) = self.r.get(ltr) {
                 for r in 0..self.base {
                     for c in 0..self.base {
-                        let newltr = room.rec_elem(r,c);
-                        ltrs.push((newltr, r,c));
+                        let newltr = room.rec_elem(r, c);
+                        ltrs.push((newltr, r, c));
                     }
                 }
             }
@@ -588,24 +599,28 @@ impl Rooms {
             let cs = self.child_edge_size(rec_level);
             for newltr in ltrs {
                 let corner = Point::new(newltr.1 * cs, newltr.2 * cs);
-                let r1 = self.all_routes(&newltr, rec_level - 1);
-                dh.append(r1, corner);
-            };
+                let r1 = self.all_routes(&newltr.0, rec_level - 1);
+                dh.append(&r1, corner);
+            }
             return dh.dijkstra_full(self.edge_size(rec_level));
         };
-/*        if let Some(room) = self.r.get(ltr) {
-            let idxs = room.dmap_edge_idxs(rec_level, edge);
-            for idx in idxs.0..idxs.1 {
-                let dh = self.rec_walk(ltr, rec_level, idx);
-                if !dh.distances.is_empty() {
-                    return true
+        let mut all_idxs = Vec::<usize>::new();
+        if let Some(room) = self.r.get_mut(ltr) {
+            for edge in 0..4 {
+                let idxs = room.dmap_edge_idxs(rec_level, edge);
+                for idx in idxs.0..idxs.1 {
+                    all_idxs.push(idx)
                 }
             }
-        };*/
-        return false;
+        }
+        for idx in all_idxs {
+            let dh = self.rec_walk(ltr, rec_level, idx);
+            if !dh.distances.is_empty() {
+                res.append(&dh, Point { row: 0, col: 0 });
+            }
+        }
+        return res;
     }
-
-
 
     fn has_routes(&mut self, ltr: &String, rec_level: usize, edge: usize) -> bool {
         let key = (ltr.clone(), rec_level, edge);
@@ -618,23 +633,22 @@ impl Rooms {
     }
 
     fn has_routes_true(&mut self, ltr: &String, rec_level: usize, edge: usize) -> bool {
-        
         if rec_level >= 2 {
             let mut res = false;
             let mut ltrs = Vec::<String>::new();
             if let Some(room) = self.r.get(ltr) {
-                for (r,c) in self.edge_idxs(edge) {
-                    let newltr = room.rec_elem(r,c);
+                for (r, c) in self.edge_idxs(edge) {
+                    let newltr = room.rec_elem(r, c);
                     ltrs.push(newltr);
                 }
             }
             for newltr in ltrs {
-                    let r1 = self.has_routes(&newltr, rec_level - 1, edge);
-                    res = res || r1;
-                    if res {
-                        return res
-                    };
-            };
+                let r1 = self.has_routes(&newltr, rec_level - 1, edge);
+                res = res || r1;
+                if res {
+                    return res;
+                };
+            }
             return res;
         };
         if let Some(room) = self.r.get(ltr) {
@@ -642,7 +656,7 @@ impl Rooms {
             for idx in idxs.0..idxs.1 {
                 let dh = self.rec_walk(ltr, rec_level, idx);
                 if !dh.distances.is_empty() {
-                    return true
+                    return true;
                 }
             }
         };
@@ -704,7 +718,7 @@ impl Rooms {
                         continue;
                     }
 
-                    res.set_distance((r, c), (ri, ci), dist)
+                    res.set_distance(Point { row: r, col: c }, Point { row: ri, col: ci }, dist)
                 }
             }
         };
@@ -724,5 +738,4 @@ fn main() {
     println!("g_1: {:?}", g1);
     let h1 = r.has_routes(&("T".to_string()), 8, 0);
     println!("h_1: {:?}", h1);
-
 }
