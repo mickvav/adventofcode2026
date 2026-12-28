@@ -327,9 +327,9 @@ fn guess(ns: [Nbrstatus; 4]) -> char {
             cconns = cconns + 1;
         };
     };
-    if cwalls >= 3 {
+    /* if cwalls >= 3 {
         return '#';
-    };
+    };*/
     if cconns >= 3 {
         return '?';
     };
@@ -402,6 +402,7 @@ fn main() {
     m.print();
     println!("time: {:?} dots: {:?}", m.compute_time(), m.count_dots());
     m.guessall2();
+    m.guessall();
     m.print();
     println!("time: {:?} dots: {:?}", m.compute_time(), m.count_dots());
 }
