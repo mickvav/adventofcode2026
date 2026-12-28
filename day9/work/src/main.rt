@@ -1,0 +1,418 @@
+use std::fs;
+// `requires` and `ensures` are the contract of `double`. A build with proofs checks it.
+// `cargo rattle build` does not, and says so.
+#[total]
+fn double(x: u8) -> u8
+    requires { x < 128 }
+    ensures { result ≡ x + x }
+{
+    x + x
+}
+
+#[derive(Debug, Drop, Clone, Copy, PartialEq)]
+enum Nbrstatus {
+    Wall,
+    Connected,
+    Unknown,
+}
+
+#[derive(Debug, Drop)]
+struct Map {
+    size: usize,
+    chars: Vec<Vec<char>>,
+}
+
+impl Map {
+    fn new(filename: &str) -> Self {
+        let lines: Vec<String> = fs::read_to_string(filename)
+            .expect("File read error")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let mut res = Map {
+            size: lines.len(),
+            chars: vec![],
+        };
+        for l in lines {
+            res.chars.push(l.chars().collect());
+        };
+        return res;
+    }
+
+    fn print(&self) {
+        for vc in &self.chars {
+            let s: String = vc.iter().collect();
+            println!("{:?}", s);
+        };
+    }
+
+    fn compute_time(&self) -> usize {
+        let mut res: usize = 0;
+        for row in 0..self.size {
+            for col in 0..self.size {
+                res = res + fullms(self.chars[row][col], row, col)
+            }
+        };
+        return res;
+    }
+
+    fn count_dots(&self) -> usize {
+        let mut res: usize = 0;
+        for row in 0..self.size {
+            for col in 0..self.size {
+                if self.chars[row][col] == '.' {
+                    res = res + 1;
+                }
+            }
+        };
+        return res;
+    }
+    //
+    //     3        F J L 7 - |
+    //   0 x 2 
+    //     1
+    //
+    fn nbrs(&self, row: usize, col: usize) -> [Nbrstatus; 4]
+        requires { row < self.size && row >=0 && col < self.size && col >= 0 }
+    {
+        let mut res: [Nbrstatus; 4] = [Nbrstatus::Unknown; 4];
+        if col == 0 {
+            res[0] = Nbrstatus::Wall;
+        };
+        if row == 0 {
+            res[3] = Nbrstatus::Wall;
+        };
+        if col == self.size - 1 {
+            res[2] = Nbrstatus::Wall;
+        };
+        if row == self.size - 1 {
+            res[1] = Nbrstatus::Wall;
+        };
+        if col > 0 {
+            let left = self.chars[row][col - 1];
+            if left == '#' || left == 'J' || left == '7' || left == '|' {
+                res[0] = Nbrstatus::Wall;
+            };
+            if left == '-' || left == 'F' || left == 'L' {
+                res[0] = Nbrstatus::Connected;
+            };
+        };
+
+        if col < self.size - 1 {
+            let right = self.chars[row][col + 1];
+            if right == '#' || right == 'F' || right == 'L' || right == '|' {
+                res[2] = Nbrstatus::Wall;
+            };
+            if right == '-' || right == 'J' || right == '7' {
+                res[2] = Nbrstatus::Connected;
+            };
+        };
+
+        if row > 0 {
+            let top = self.chars[row - 1][col];
+            if top == '#' || top == 'L' || top == 'J' || top == '-' {
+                res[3] = Nbrstatus::Wall;
+            };
+            if top == '|' || top == 'F' || top == '7' {
+                res[3] = Nbrstatus::Connected;
+            }
+        }
+        if row < self.size - 1 {
+            let bottom = self.chars[row + 1][col];
+            if bottom == '#' || bottom == 'F' || bottom == '7' || bottom == '-' {
+                res[1] = Nbrstatus::Wall;
+            };
+            if bottom == '|' || bottom == 'J' || bottom == 'L' {
+                res[1] = Nbrstatus::Connected;
+            };
+        }
+        return res;
+    }
+
+    fn stepout(&self, row: usize, col: usize, dir: usize) -> (usize, usize, usize) {
+        // Receives row, col and direction pointing _where_ to go.
+        // Returns new row, col and direction from where we came.
+        match dir {
+            0 => (row, col - 1, 2),
+            1 => (row + 1, col, 3),
+            2 => (row, col + 1, 0),
+            3 => (row - 1, col, 1),
+            _ => (row, col, dir),
+        }
+    }
+
+    fn nbrs2(&self, row: usize, col: usize) -> [Nbrstatus; 4] {
+        let mut res = self.nbrs(row, col);
+        let mut newres = res;
+        for d in 0..4 {
+            if res[d] == Nbrstatus::Connected {
+                let so = self.stepout(row, col, d);
+                let t = self.trace(so.0, so.1, so.2);
+                if t.0 == row && t.1 == col {
+                    return res;
+                };
+                if col > 0 {
+                    if t.0 == row && t.1 == col - 1 {
+                        newres[0] = Nbrstatus::Wall;
+                    };
+                };
+                if t.0 == row && t.1 == col + 1 {
+                    newres[2] = Nbrstatus::Wall;
+                };
+                if t.0 == row + 1 && t.1 == col {
+                    newres[1] = Nbrstatus::Wall;
+                };
+                if row > 0 {
+                    if t.0 == row - 1 && t.1 == col {
+                        newres[3] = Nbrstatus::Wall;
+                    };
+                };
+            };
+        };
+        return newres;
+    }
+
+    fn trace(&self, row: usize, col: usize, d: usize) -> (usize, usize) {
+        let mut r = row;
+        let mut c = col;
+        let mut dir = d;
+        let mut nsteps = 0;
+        while (self.chars[r][c] != '.') {
+            nsteps = nsteps + 1;
+            if nsteps > self.size * self.size {
+                println!("LOOP!");
+                self.print();
+                panic!("====");
+            };
+            let cur = self.chars[r][c];
+            if cur == '-' {
+                if dir == 2 {
+                    c = c - 1;
+                    continue;
+                };
+                if dir == 0 {
+                    c = c + 1;
+                    continue;
+                };
+                println!("dir: {:?}, cur: {:?}, r: {:?}, c: {:?}", dir, cur, r, c);
+                panic!("Wrong dir!")
+            };
+            if cur == '|' {
+                if dir == 1 {
+                    r = r - 1;
+                    continue;
+                };
+                if dir == 3 {
+                    r = r + 1;
+                    continue;
+                };
+                println!("dir: {:?}, cur: {:?}, r: {:?}, c: {:?}", dir, cur, r, c);
+                panic!("Wrong dir!");
+            };
+            if cur == 'F' {
+                if dir == 2 {
+                    r = r + 1;
+                    dir = 3;
+                    continue;
+                };
+                if dir == 1 {
+                    c = c + 1;
+                    dir = 0;
+                    continue;
+                };
+                println!("dir: {:?}, cur: {:?}, r: {:?}, c: {:?}", dir, cur, r, c);
+                panic!("Wrong dir!");
+            };
+            if cur == 'J' {
+                if dir == 0 {
+                    r = r - 1;
+                    dir = 1;
+                    continue;
+                };
+                if dir == 3 {
+                    c = c - 1;
+                    dir = 2;
+                    continue;
+                };
+                println!("dir: {:?}, cur: {:?}, r: {:?}, c: {:?}", dir, cur, r, c);
+                panic!("Wrong dir!");
+            };
+            if cur == 'L' {
+                if dir == 3 {
+                    c = c + 1;
+                    dir = 0;
+                    continue;
+                };
+                if dir == 2 {
+                    r = r - 1;
+                    dir = 1;
+                    continue;
+                };
+                println!("dir: {:?}, cur: {:?}, r: {:?}, c: {:?}", dir, cur, r, c);
+                panic!("Wrong dir!");
+            };
+            if cur == '7' {
+                if dir == 0 {
+                    r = r + 1;
+                    dir = 3;
+                    continue;
+                };
+                if dir == 1 {
+                    c = c - 1;
+                    dir = 2;
+                    continue;
+                };
+                println!("dir: {:?}, cur: {:?}, r: {:?}, c: {:?}", dir, cur, r, c);
+                panic!("Wrong dir!");
+            };
+        };
+        println!("traced from: {:?},{:?} to {:?},{:?}", row, col, r,c);
+        return (r, c);
+    }
+
+    fn guessall(&mut self) {
+        let mut guessed = 1;
+        while guessed > 0 {
+            guessed = 0;
+            for r in 0..self.size {
+                for c in 0..self.size {
+                    if self.chars[r][c] == '.' {
+                        let nb = self.nbrs(r, c);
+                        let guessres = guess(nb);
+                        if guessres == '?' {
+                            println!("Conflict: {:?} {:?} {:?}", r,c, nb);
+                        };
+                        if guessres != '.' {
+                            self.chars[r][c] = guessres;
+                            guessed = guessed + 1;
+                        };
+                    };
+                }
+            };
+        };
+    }
+
+    fn guessall2(&mut self) {
+        let mut guessed = 1;
+        while guessed > 0 {
+            guessed = 0;
+            for r in 0..self.size {
+                for c in 0..self.size {
+                    if self.chars[r][c] == '.' {
+                        let nb = self.nbrs2(r, c);
+                        let guessres = guess(nb);
+                        if guessres == '?' {
+                            println!("Conflict: {:?} {:?} {:?}", r,c, nb);
+                        };
+                        if guessres != '.' {
+                            self.chars[r][c] = guessres;
+                            guessed = guessed + 1;
+                        };
+                    };
+                }
+            };
+        };
+    }
+}
+
+fn guess(ns: [Nbrstatus; 4]) -> char {
+    // 3 walls -> wall
+    let mut cwalls = 0;
+    let mut cconns = 0;
+    for n in ns {
+        if n == Nbrstatus::Wall {
+            cwalls = cwalls + 1;
+        };
+        if n == Nbrstatus::Connected {
+            cconns = cconns + 1;
+        };
+    };
+    if cwalls >= 3 {
+        return '#';
+    };
+    if cconns >= 3 {
+        return '?';
+    };
+    if cconns == 2 {
+        if ns[0] == Nbrstatus::Connected && ns[1] == Nbrstatus::Connected {
+            return '7';
+        };
+        if ns[0] == Nbrstatus::Connected && ns[2] == Nbrstatus::Connected {
+            return '-';
+        };
+        if ns[0] == Nbrstatus::Connected && ns[3] == Nbrstatus::Connected {
+            return 'J';
+        };
+        if ns[1] == Nbrstatus::Connected && ns[2] == Nbrstatus::Connected {
+            return 'F';
+        };
+        if ns[1] == Nbrstatus::Connected && ns[3] == Nbrstatus::Connected {
+            return '|';
+        };
+        if ns[2] == Nbrstatus::Connected && ns[3] == Nbrstatus::Connected {
+            return 'L';
+        };
+    };
+    if cwalls == 2 {
+        if ns[0] == Nbrstatus::Wall && ns[1] == Nbrstatus::Wall {
+            return 'L';
+        };
+        if ns[0] == Nbrstatus::Wall && ns[2] == Nbrstatus::Wall {
+            return '|';
+        };
+        if ns[0] == Nbrstatus::Wall && ns[3] == Nbrstatus::Wall {
+            return 'F';
+        };
+        if ns[1] == Nbrstatus::Wall && ns[2] == Nbrstatus::Wall {
+            return 'J';
+        };
+        if ns[1] == Nbrstatus::Wall && ns[3] == Nbrstatus::Wall {
+            return '-';
+        };
+        if ns[2] == Nbrstatus::Wall && ns[3] == Nbrstatus::Wall {
+            return '7';
+        };
+    }
+    return '.';
+}
+
+fn basems(l: char) -> usize {
+    match l {
+        '|' => 2,
+        '-' => 3,
+        'F' => 5,
+        '7' => 7,
+        'L' => 11,
+        'J' => 13,
+        _ => 0,
+    }
+}
+
+fn fullms(l: char, row: usize, col: usize) -> usize {
+    return basems(l) * (1 + row + 1000 * col);
+}
+
+// `main` prints, so it needs `#[unconfined]`: it may do output, and no contract speaks for it.
+#[unconfined]
+fn main() {
+    println!("Hello, Rattle! Twice 21 is {}.", double(21));
+    let mut m = Map::new("../input.txt");
+    //m.print();
+    m.guessall();
+    m.print();
+    println!("time: {:?} dots: {:?}", m.compute_time(), m.count_dots());
+    m.guessall2();
+    m.print();
+    println!("time: {:?} dots: {:?}", m.compute_time(), m.count_dots());
+}
+
+// `cargo rattle test` runs this. A test tries one input; the contract speaks for all of them.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doubles() {
+        assert_eq!(double(21), 42);
+    }
+}
